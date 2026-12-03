@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Goals · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">My Goals</h1>
+            <p class="page-sub">Set meaningful goals and track your progress.</p>
+          </div>
+          <button class="btn btn-primary" id="new-goal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            创建目标
+          </button>
+        </div>
+
+        <div class="mini-stats" id="mini-stats"></div>
+
+        <div class="filter-bar">
+          <div class="segmented" id="status-filter">
+            <button class="active" data-status="" type="button">全部目标</button>
+            <button data-status="active" type="button">进行中</button>
+            <button data-status="completed" type="button">已完成</button>
+            <button data-status="paused" type="button">已暂停</button>
+          </div>
+          <select class="select" id="cat-filter" style="margin-left:auto">
+            <option value="">全部类型</option>
+            <option>学习成长</option><option>工作事业</option><option>健康生活</option><option>个人发展</option><option>其他</option>
+          </select>
+        </div>
+
+        <div class="grid g-2" id="goal-cards"></div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/seed.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/analytics.js"></script>
+  <script src="../js/components/toast.js"></script>
+  <script src="../js/components/modal.js"></script>
+  <script src="../js/components/sidebar.js"></script>
+  <script src="../js/components/focus-timer.js"></script>
+  <script src="../js/components/task-form.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+
+    const { Data, uid } = window.LifeOS.data;
+    const { today, goalProgress, goalSummary, daysBetween, sortTasks } = window.LifeOS.analytics;
+    const { openTaskForm } = window.LifeOS.taskForm;
+    const { openModal, closeModal, confirmDialog } = window.LifeOS.modal;
+    const { toast } = window.LifeOS.toast;
+
+    let statusFilter = '';
+    let catFilter = '';
+
+    function renderMini() {
+      const s = goalSummary();
+      const items = [
+        { label: '进行中的目标', num: s.active },
+        { label: '已完成目标', num: s.completed },
+        { label: '平均目标完成率', num: `${s.average}%` }
+      ];
+      document.getElementById('mini-stats').innerHTML = items.map((i) => `<div class="mini-stat"><div class="label">${i.label}</div><div class="num">${i.num}</div></div>`).join('');
+    }
+
+    function renderCards() {
+      const goals = Data.goals().filter((g) => {
+        if (statusFilter && g.status !== statusFilter) return false;
+        if (catFilter && g.category !== catFilter) return false;
+        return true;
+      });
+      document.getElementById('goal-cards').innerHTML = goals.map((g) => {
+        const p = goalProgress(g.id);
+        const left = daysBetween(today(), g.deadline);
+        return `<section class="card goal-card" data-goal="${g.id}" style="cursor:pointer">
+          <div class="row-between">
+            <span class="tag">${g.category}</span>
+            <span class="badge ${g.status === 'completed' ? 'completed' : g.status === 'paused' ? 'paused' : 'in_progress'}">${g.status === 'active' ? '进行中' : g.status === 'completed' ? '已完成' : '已暂停'}</span>
+          </div>
+          <div class="row-between" style="align-items:flex-start;margin-top:12px">
+            <h3>${g.title}</h3>
+            <strong class="goal-percent">${p.percent}%</strong>
+          </div>
+          <div class="desc">${g.description}</div>
+          <div class="row-between" style="margin-top:14px"><span class="small muted">${p.done}/${p.total} 个关联任务</span></div>
+          <div class="progress ${p.percent >= 60 ? 'ok' : ''}" style="margin-top:7px"><i style="width:${p.percent}%"></i></div>
+          <div class="foot">
+            <span class="tiny ${left >= 0 && left <= 3 ? 'deadline-near' : 'muted'}">截止 ${g.deadline} · ${left >= 0 ? `剩余 ${left} 天` : `已超期 ${-left} 天`}</span>
+            <span class="goal-actions">
+              <button class="icon-btn sm" data-detail="${g.id}" type="button" title="查看详情" aria-label="查看详情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
+              <button class="icon-btn sm" data-edit="${g.id}" type="button" title="编辑" aria-label="编辑"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"/></svg></button>
+              <button class="icon-btn sm danger" data-del="${g.id}" type="button" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"/></svg></button>
+            </span>
+          </div>
+        </section>`;
+      }).join('') || '<div class="empty"><i data-lucide="target"></i><div>没有符合条件的目标</div></div>';
+      lucide.createIcons();
+
+      document.querySelectorAll('[data-goal]').forEach((c) => c.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        openDetail(c.dataset.goal);
+      }));
+      document.querySelectorAll('[data-detail]').forEach((b) => b.addEventListener('click', () => openDetail(b.dataset.detail)));
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openGoalModal(Data.getGoal(b.dataset.edit))));
+      document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+        openDeleteGoal(b.dataset.del);
+      }));
+    }
+
+    const STATUS_TEXT = { todo: '待开始', in_progress: '进行中', completed: '已完成', archived: '已归档' };
+    const PRIORITY_TEXT = { high: '高', medium: '中', low: '低' };
+
+    /** 删除目标：先列出关联任务，再让用户决定这些任务是保留还是连带删除 */
+    function openDeleteGoal(id) {
+      const g = Data.getGoal(id);
+      if (!g) return;
+      const linked = sortTasks(Data.tasks().filter((t) => t.goalId === id), 'due');
+      const n = linked.length;
+      const doneCount = linked.filter((t) => t.status === 'completed').length;
+
+      const taskRows = linked.map((t) => `
+        <div class="linked-task">
+          <span class="check ${t.status === 'completed' ? 'checked' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6"/></svg></span>
+          <span style="flex:1;${t.status === 'completed' ? 'text-decoration:line-through;color:var(--ink-3)' : ''}">${t.title}</span>
+          <span class="badge ${t.priority}">${PRIORITY_TEXT[t.priority] || '中'}</span>
+          <span class="tiny muted" style="min-width:42px;text-align:right">${STATUS_TEXT[t.status] || t.status}</span>
+          <span class="tiny muted" style="min-width:76px;text-align:right">${t.dueDate || '无截止日'}</span>
+        </div>`).join('');
+
+      const body = `
+        <p class="small muted" style="margin:0 0 14px">目标「${g.title}」下有 <strong>${n}</strong> 个关联任务（其中 ${doneCount} 个已完成），请先决定它们如何处理。</p>
+        ${n ? `
+        <div class="del-choice">
+          <label>
+            <input type="radio" name="delMode" value="keep" checked>
+            <span><b>保留任务，只解除关联</b><br><span class="tiny muted">任务本身、截止日期和历史记录都保留，只是不再计入这个目标。</span></span>
+          </label>
+          <label class="danger-opt">
+            <input type="radio" name="delMode" value="delete">
+            <span><b>同时删除这 ${n} 个关联任务</b><br><span class="tiny muted">任务会从任务列表中移除，专注记录会保留但不再归属于任何任务。</span></span>
+          </label>
+        </div>
+        <div style="margin-top:18px">
+          <div class="row-between" style="margin-bottom:8px">
+            <span style="font-weight:600;font-size:13px">关联任务（${n}）</span>
+            <span class="tiny muted">按截止日期排序 · 高/中/低为优先级</span>
+          </div>
+          <div class="del-task-list">${taskRows}</div>
+        </div>` : '<div class="tiny muted" style="padding:14px;background:var(--bg);border-radius:var(--r-md)">这个目标还没有关联任务，删除它不会影响任何任务。</div>'}
+        <p class="tiny muted" style="margin:14px 0 0">删除目标后不可撤销，阶段划分与进度也会一并清除。目标外的数据不受影响。</p>`;
+
+      openModal({
+        title: '删除目标',
+        body,
+        confirmText: n ? '确认删除' : '删除目标',
+        danger: true,
+        onConfirm: (values) => {
+          const alsoTasks = values.delMode === 'delete';
+          if (alsoTasks) {
+            Data.deleteGoalWithTasks(g.id);
+            toast(`目标已删除，同时删除了 ${n} 个关联任务`);
+          } else {
+            Data.deleteGoal(g.id);
+            toast(n ? '目标已删除，关联任务已保留' : '目标已删除');
+          }
+          closeModal();
+          render();
+        }
+      });
+    }
+
+    function stageStates(goalId, stages) {
+      const tasks = Data.tasks().filter((t) => t.goalId === goalId && t.status !== 'archived');
+      return stages.map((name, i) => {
+        const list = tasks.filter((t) => t.stage === name);
+        const done = list.filter((t) => t.status === 'completed').length;
+        const cls = list.length && done === list.length ? 'done'
+          : list.some((t) => t.status === 'in_progress' || t.status === 'completed') ? 'active' : '';
+        return { name, cls, done, total: list.length, index: i + 1 };
+      });
+    }
+
+    function detailBody(g) {
+      const p = goalProgress(g.id);
+      const tasks = sortTasks(Data.tasks().filter((t) => t.goalId === g.id));
+      const stages = stageStates(g.id, Data.stages()[g.id] || []);
+      return `
+        <div class="row-between"><span class="tag">${g.category}</span><span class="badge ${g.status === 'active' ? 'in_progress' : g.status}">${g.status === 'active' ? '进行中' : g.status === 'completed' ? '已完成' : '已暂停'}</span></div>
+        <div><div style="font-size:17px;font-weight:650">${g.title}</div><div class="small muted" style="margin-top:4px">${g.description}</div></div>
+        <div class="row" style="gap:24px"><span class="small muted">创建 ${g.createdAt}</span><span class="small muted">截止 ${g.deadline}</span></div>
+        <div>
+          <div class="row-between" style="margin-bottom:7px"><span style="font-weight:600">当前完成率</span><strong style="color:var(--brand)">${p.percent}%</strong></div>
+          <div class="progress"><i style="width:${p.percent}%"></i></div>
+          <div class="tiny muted" style="margin-top:5px">${p.done} / ${p.total} 个关联任务完成（不含已归档）</div>
+        </div>
+        <div>
+          <div style="font-weight:600;margin-bottom:8px">阶段划分</div>
+          ${stages.length ? stages.map((s) => `<div class="stage-item"><span class="stage-index ${s.cls}">${s.index}</span><span style="flex:1">${s.name}</span><span class="tiny muted">${s.done}/${s.total} 任务</span></div>`).join('') : '<div class="small muted">尚未设置阶段</div>'}
+        </div>
+        <div>
+          <div class="row-between" style="margin-bottom:8px"><span style="font-weight:600">关联任务</span><span class="tiny muted">可直接勾选或编辑</span></div>
+          ${tasks.length ? tasks.map((t) => `<div class="linked-task">
+            <button class="check ${t.status === 'completed' ? 'checked' : ''}" data-task-toggle="${t.id}" type="button" aria-label="切换完成"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6"/></svg></button>
+            <span style="flex:1">${t.title}</span>
+            <span class="tiny muted">${t.stage || t.category}</span>
+            <button class="btn btn-sm btn-ghost" data-task-edit="${t.id}" type="button">编辑</button>
+          </div>`).join('') : '<div class="small muted">还没有关联任务，可在下方直接创建</div>'}
+        </div>
+        <button class="btn btn-primary" id="goal-add-task" type="button" style="align-self:flex-start">+ 为该目标新建任务</button>`;
+    }
+
+    function openDetail(id) {
+      const g = Data.getGoal(id);
+      if (!g) return;
+      const handle = openModal({
+        title: '目标详情',
+        body: detailBody(g),
+        wide: true,
+        confirmText: '关闭',
+        onConfirm: () => { closeModal(handle); window.removeEventListener('lifeos:data-changed', refresh); }
+      });
+
+      function bind() {
+        const root = handle.el;
+        root.querySelectorAll('[data-task-toggle]').forEach((b) => b.addEventListener('click', () => Data.toggleTask(b.dataset.taskToggle)));
+        root.querySelectorAll('[data-task-edit]').forEach((b) => b.addEventListener('click', () => openTaskForm(Data.getTask(b.dataset.taskEdit))));
+        root.querySelector('#goal-add-task').addEventListener('click', () => openTaskForm(null, { goalId: id }));
+      }
+
+      function refresh() {
+        if (!document.body.contains(handle.el)) {
+          window.removeEventListener('lifeos:data-changed', refresh);
+          return;
+        }
+        handle.update({ body: detailBody(Data.getGoal(id) || g) });
+        bind();
+      }
+
+      bind();
+      window.addEventListener('lifeos:data-changed', refresh);
+    }
+
+    function openGoalModal(goal) {
+      const v = goal || {};
+      const body = `
+        <div class="field"><label>目标名称 *</label><input class="input" name="title" value="${v.title || ''}" placeholder="例如：完成 Web 课程设计"></div>
+        <div class="field"><label>目标描述</label><textarea class="textarea" name="description" rows="2">${v.description || ''}</textarea></div>
+        <div class="field-row">
+          <div class="field"><label>分类</label><select class="select" name="category">${['学习成长','工作事业','健康生活','个人发展','其他'].map((c) => `<option ${v.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>状态</label><select class="select" name="status">${[['active','进行中'],['paused','已暂停'],['completed','已完成']].map(([k, l]) => `<option value="${k}" ${v.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>开始日期</label><input class="input" type="date" name="startDate" value="${v.startDate || today()}"></div>
+          <div class="field"><label>截止日期</label><input class="input" type="date" name="deadline" value="${v.deadline || today()}"></div>
+        </div>
+        <div class="field"><label>阶段划分（逗号分隔，可选）</label><input class="input" name="stages" value="${(Data.stages()[v.id] || []).join('，')}" placeholder="需求分析，UI 设计，开发，测试"></div>`;
+      openModal({
+        title: goal ? '编辑目标' : '创建目标', body,
+        onConfirm: (values) => {
+          if (!values.title.trim()) { toast('请填写目标名称', 'warn'); return; }
+          const stages = values.stages.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+          if (goal) {
+            Data.updateGoal(goal.id, {
+              title: values.title.trim(), description: values.description,
+              category: values.category, status: values.status,
+              startDate: values.startDate, deadline: values.deadline
+            });
+            const all = Data.stages(); all[goal.id] = stages; Data.saveStages(all);
+          } else {
+            Data.addGoal({
+              id: uid('goal'), title: values.title.trim(), description: values.description,
+              category: values.category, status: values.status,
+              startDate: values.startDate, deadline: values.deadline,
+              createdAt: today(), stages
+            });
+          }
+          closeModal(); toast(goal ? '目标已更新' : '目标已创建'); render();
+        }
+      });
+    }
+
+    function render() { renderMini(); renderCards(); }
+
+    document.querySelectorAll('#status-filter button').forEach((b) => b.addEventListener('click', () => {
+      statusFilter = b.dataset.status;
+      document.querySelectorAll('#status-filter button').forEach((x) => x.classList.toggle('active', x === b));
+      render();
+    }));
+    document.getElementById('cat-filter').addEventListener('change', (e) => { catFilter = e.target.value; render(); });
+    document.getElementById('new-goal').addEventListener('click', () => openGoalModal(null));
+
+    document.addEventListener('lifeos:ready', render);
+    window.addEventListener('lifeos:data-changed', render);
+  </script>
+</body>
+</html>

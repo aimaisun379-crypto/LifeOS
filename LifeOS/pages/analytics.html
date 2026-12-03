@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Analytics · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Analytics</h1>
+            <p class="page-sub">Understand your productivity patterns.</p>
+          </div>
+          <div class="segmented" id="range-switch">
+            <button data-range="7" class="active" type="button">最近 7 天</button>
+            <button data-range="30" type="button">最近 30 天</button>
+            <button data-range="all" type="button">全部时间</button>
+          </div>
+        </div>
+
+        <section class="card diagnosis-card" style="margin-bottom:16px">
+          <div class="diagnosis-head">
+            <div>
+              <div class="section-title" id="diagnosis-title">本周诊断</div>
+              <p class="diagnosis-summary" id="diagnosis-summary">正在读取本周数据...</p>
+            </div>
+            <div class="diagnosis-badges" id="diagnosis-badges"></div>
+          </div>
+        </section>
+
+        <div class="insight-grid" id="insight-list" style="margin-bottom:20px"></div>
+
+        <div class="grid g-4" id="stats" style="margin-bottom:20px"></div>
+
+        <div class="chart-grid" style="margin-bottom:20px">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <div class="section-title" id="trend-title">任务完成趋势</div>
+                <div class="chart-conclusion">实际完成 vs 计划任务</div>
+              </div>
+            </div>
+            <div class="chart-box"><canvas id="chart-trend"></canvas></div>
+            <div class="chart-legend" style="margin-top:10px">
+              <span><i style="background:var(--brand)"></i>实际完成</span>
+              <span><i style="background:var(--c-teal)"></i>计划任务</span>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <div class="section-title" id="donut-title">专注时间分配</div>
+                <div class="chart-conclusion">按任务分类统计</div>
+              </div>
+            </div>
+            <div class="donut-wrap">
+              <div><canvas id="chart-donut"></canvas></div>
+              <div class="donut-legend" id="donut-legend"></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <div class="section-title" id="habit-title">习惯完成率</div>
+                <div class="chart-conclusion">每日完成习惯数量</div>
+              </div>
+            </div>
+            <div class="chart-box"><canvas id="chart-habit"></canvas></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <div class="section-title" id="goal-title">目标推进情况</div>
+                <div class="chart-conclusion">实际进度 vs 时间进度</div>
+              </div>
+              <a class="link" href="goals.html">管理目标 →</a>
+            </div>
+            <div id="goal-list"></div>
+          </section>
+        </div>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/seed.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/analytics.js"></script>
+  <script src="../js/components/toast.js"></script>
+  <script src="../js/components/modal.js"></script>
+  <script src="../js/components/sidebar.js"></script>
+  <script src="../js/components/focus-timer.js"></script>
+  <script src="../js/components/task-form.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+
+    const { Data } = window.LifeOS.data;
+    const { efficiencyMetrics, focusByCategory, taskTrend, habitDaily, goalPace, analyticsDiagnosis, chartConclusions, rangeDays, formatMinutes } = window.LifeOS.analytics;
+
+    /** range 只有两种合法形态：数字 7/30，或字符串 'all'。统一在这里解析，避免 Number('all') 变成 NaN */
+    function parseRange(value) {
+      if (value === 'all') return 'all';
+      const n = Number(value);
+      return n === 7 || n === 30 ? n : 7;
+    }
+    const sameRange = (a, b) => String(a) === String(b);
+
+    let range = parseRange(Data.settings().defaultRange);
+    const charts = {};
+
+    function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+    function renderStats() {
+      const m = efficiencyMetrics(range);
+      const d = m.completionRateDelta;
+      const deltaText = d === null ? '所选时间范围内' : d > 0 ? `较上期 +${d}%` : d < 0 ? `较上期 ${d}%` : '与上期持平';
+      const deltaCls = d === null || d === 0 ? '' : d > 0 ? 'trend-up' : 'trend-down';
+      const items = [
+        { label: '任务完成率', value: `${m.completionRate}%`, foot: `<span class="${deltaCls}">${deltaText}</span>`, icon: 'circle-check', cls: 'ok' },
+        { label: '平均每日完成任务', value: m.avgDaily, foot: '个 / 天', icon: 'chart-no-axes-column-increasing', cls: '' },
+        { label: '累计专注时间', value: formatMinutes(m.focusMinutes), foot: '所有专注记录汇总', icon: 'timer', cls: 'info' },
+        { label: '习惯完成率', value: `${m.habitRate}%`, foot: '所选时间范围内', icon: 'flame', cls: 'warn' }
+      ];
+      document.getElementById('stats').innerHTML = items.map((i) => `
+        <div class="stat"><div class="stat-label">${i.label}<span class="stat-icon ${i.cls}"><i data-lucide="${i.icon}"></i></span></div>
+        <div class="stat-value" style="font-size:${i.value.length > 6 ? '22px' : '28px'}">${i.value}</div>
+        <div class="stat-foot">${i.foot}</div></div>`).join('');
+      lucide.createIcons();
+    }
+
+    function renderTrend() {
+      const days = rangeDays(range);
+      const data = taskTrend(days);
+      const ctx = document.getElementById('chart-trend').getContext('2d');
+      if (charts.trend) charts.trend.destroy();
+      charts.trend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.map((d) => d.date.slice(5)),
+          datasets: [
+            { label: '实际完成', data: data.map((d) => d.completed), borderColor: cssVar('--brand'), backgroundColor: cssVar('--brand') + '22', borderWidth: 2.5, fill: true, tension: 0.35, pointRadius: 3, pointBackgroundColor: cssVar('--card'), pointBorderWidth: 2 },
+            { label: '计划任务', data: data.map((d) => d.planned), borderColor: cssVar('--c-teal'), borderWidth: 2, borderDash: [5,4], tension: 0.35, pointRadius: 0 }
+          ]
+        },
+        options: chartOptions()
+      });
+    }
+
+    function renderDonut() {
+      const data = focusByCategory(range);
+      const ctx = document.getElementById('chart-donut').getContext('2d');
+      const palette = [cssVar('--brand'), cssVar('--c-teal'), cssVar('--c-amber'), cssVar('--c-coral'), cssVar('--c-blue')];
+      if (charts.donut) charts.donut.destroy();
+      const list = data.length ? data : [{ name: '暂无记录', minutes: 1 }];
+      charts.donut = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: list.map((d) => d.name),
+          datasets: [{ data: list.map((d) => d.minutes), backgroundColor: palette, borderWidth: 0, hoverOffset: 6 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '68%',
+          plugins: { legend: { display: false } }
+        }
+      });
+      const total = data.reduce((s, d) => s + d.minutes, 0);
+      document.getElementById('donut-legend').innerHTML = data.length
+        ? data.map((d, i) => `<div class="donut-legend-item"><i style="background:${palette[i % palette.length]}"></i>${d.name}<strong>${d.minutes} 分钟 · ${Math.round(d.minutes / total * 100)}%</strong></div>`).join('')
+        : '<div class="small muted">所选时间范围内没有专注记录</div>';
+    }
+
+    function renderHabitChart() {
+      const days = Math.min(30, rangeDays(range));
+      const data = habitDaily(days);
+      const ctx = document.getElementById('chart-habit').getContext('2d');
+      if (charts.habit) charts.habit.destroy();
+      charts.habit = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.map((d) => d.date.slice(5)),
+          datasets: [{ label: '完成习惯数', data: data.map((d) => d.count), backgroundColor: cssVar('--brand'), borderRadius: 7, barPercentage: 0.6 }]
+        },
+        options: chartOptions()
+      });
+    }
+
+    function chartOptions() {
+      return {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: cssVar('--ink-3'), font: { size: 11 }, autoSkip: true, maxTicksLimit: 8, maxRotation: 0 } },
+          y: { beginAtZero: true, grid: { color: cssVar('--line') }, ticks: { color: cssVar('--ink-3'), font: { size: 11 }, precision: 0 } }
+        }
+      };
+    }
+
+    function renderGoals() {
+      const goals = Data.goals().filter((g) => g.status === 'active').slice(0, 5);
+      document.getElementById('goal-list').innerHTML = goals.map((g) => {
+        const p = goalPace(g.id);
+        const pace = p.gap === null
+          ? '<span>未设置起止日期</span>'
+          : `<span>时间进度 ${p.expected}%</span><span class="${p.gap < 0 ? 'behind' : 'ahead'}">${p.gap < 0 ? `落后 ${Math.abs(p.gap)}%` : `领先 ${p.gap}%`}</span>`;
+        return `<div style="margin-bottom:15px">
+          <div class="row-between"><span style="font-size:13px;font-weight:550">${g.title}</span><span class="small muted">${p.done}/${p.total} · ${p.percent}%</span></div>
+          <div class="progress" style="margin-top:7px"><i style="width:${p.percent}%"></i></div>
+          <div class="goal-pace-note">${pace}</div>
+        </div>`;
+      }).join('') || '<div class="small muted">暂无进行中的目标</div>';
+    }
+
+    function renderDiagnosis() {
+      const d = analyticsDiagnosis(range);
+      document.getElementById('diagnosis-title').textContent = `${d.rangeLabel}诊断`;
+      document.getElementById('diagnosis-summary').textContent = d.summary;
+      document.getElementById('diagnosis-badges').innerHTML = d.badges
+        .map((b) => `<span class="diagnosis-badge ${b.tone}">${b.text}</span>`).join('');
+      document.getElementById('insight-list').innerHTML = d.insights.map((i) => `
+        <article class="insight-card ${i.severity}">
+          <div class="insight-top"><span class="insight-kicker">${i.kicker}</span><i data-lucide="${i.icon}" class="insight-icon"></i></div>
+          <div class="insight-title">${i.title}</div>
+          <p class="insight-evidence">${i.evidence}</p>
+          <div class="insight-action">${i.action}</div>
+          <a class="insight-link" href="${i.href}">${i.cta} <span aria-hidden="true">→</span></a>
+        </article>`).join('');
+      lucide.createIcons();
+    }
+
+    function renderChartConclusions() {
+      const c = chartConclusions(range);
+      document.getElementById('trend-title').textContent = c.trend;
+      document.getElementById('donut-title').textContent = c.donut;
+      document.getElementById('habit-title').textContent = c.habit;
+      document.getElementById('goal-title').textContent = c.goal;
+    }
+
+    function render() {
+      document.querySelectorAll('#range-switch button').forEach((b) => b.classList.toggle('active', sameRange(b.dataset.range, range)));
+      renderDiagnosis(); renderStats(); renderChartConclusions(); renderTrend(); renderDonut(); renderHabitChart(); renderGoals();
+    }
+
+    document.querySelectorAll('#range-switch button').forEach((b) => b.addEventListener('click', () => {
+      range = parseRange(b.dataset.range);
+      const s = Data.settings(); s.defaultRange = range; Data.saveSettings(s);
+      render();
+    }));
+
+    document.addEventListener('lifeos:ready', render);
+    window.addEventListener('lifeos:data-changed', render);
+  </script>
+</body>
+</html>

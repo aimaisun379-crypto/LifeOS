@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Habits · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">My Habits</h1>
+            <p class="page-sub">Build better habits, one day at a time.</p>
+          </div>
+          <button class="btn btn-primary" id="new-habit">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            新建习惯
+          </button>
+        </div>
+
+        <div class="grid g-4" id="stats" style="margin-bottom:20px"></div>
+
+        <div class="habits-layout" style="margin-bottom:20px">
+          <section class="card">
+            <div class="card-head">
+              <div class="section-title">今日打卡</div>
+              <span class="small muted">点击按钮记录今日完成</span>
+            </div>
+            <div id="habit-list"></div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <div class="section-title">习惯完成趋势</div>
+              <span class="small muted">最近 7 天</span>
+            </div>
+            <div class="chart-box" style="height:250px"><canvas id="habit-chart"></canvas></div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div class="section-title">打卡热力图</div>
+            <span class="small muted" id="heatmap-range"></span>
+          </div>
+          <div class="github-heat">
+            <div class="gh-months" id="gh-months"></div>
+            <div class="gh-body">
+              <div class="gh-days" id="gh-days"></div>
+              <div class="heatmap" id="heatmap"></div>
+            </div>
+            <div class="gh-foot">
+              <span class="small muted">每个方格代表一天，颜色越深表示当天完成的习惯越多，点击查看当日记录。</span>
+              <div class="heat-legend">Less <span class="heat-cell" data-level="0"></span><span class="heat-cell" data-level="1"></span><span class="heat-cell" data-level="2"></span><span class="heat-cell" data-level="3"></span><span class="heat-cell" data-level="4"></span> More</div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/seed.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/analytics.js"></script>
+  <script src="../js/components/toast.js"></script>
+  <script src="../js/components/modal.js"></script>
+  <script src="../js/components/sidebar.js"></script>
+  <script src="../js/components/focus-timer.js"></script>
+  <script src="../js/components/task-form.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+
+    const { Data, uid } = window.LifeOS.data;
+    const { today, shiftDate, startOfWeek, habitStats, habitStreak, habitRate, habitDaily } = window.LifeOS.analytics;
+    const { openModal, closeModal } = window.LifeOS.modal;
+    const { toast } = window.LifeOS.toast;
+
+    const WEEK = ['一','二','三','四','五','六','日'];
+    let barChart = null;
+
+    function renderStats() {
+      const s = habitStats();
+      const items = [
+        { label: '当前习惯', value: s.total, foot: '个正在追踪', icon: 'repeat', cls: '' },
+        { label: '今日已完成', value: `${s.todayDone}/${s.total}`, foot: '今天打卡数量', icon: 'circle-check', cls: 'ok' },
+        { label: '最长连续打卡', value: s.longestStreak, unit: '天', foot: '当前最佳记录', icon: 'flame', cls: 'warn' },
+        { label: '本周平均完成率', value: `${s.weekRate}%`, foot: '近 7 天平均', icon: 'trending-up', cls: 'info' }
+      ];
+      document.getElementById('stats').innerHTML = items.map((i) => `
+        <div class="stat"><div class="stat-label">${i.label}<span class="stat-icon ${i.cls}"><i data-lucide="${i.icon}"></i></span></div>
+        <div class="stat-value">${i.value}${i.unit ? `<small>${i.unit}</small>` : ''}</div><div class="stat-foot">${i.foot}</div></div>`).join('');
+      lucide.createIcons();
+    }
+
+    function renderHabits() {
+      const habits = Data.habits();
+      const logs = Data.habitLogs();
+      const t = today();
+      document.getElementById('habit-list').innerHTML = habits.map((h) => {
+        const done = logs.some((l) => l.habitId === h.id && l.date === t);
+        const d = new Date(`${t}T12:00:00`);
+        const offset = Data.settings().weekStart === 'Sunday' ? d.getDay() : (d.getDay() + 6) % 7;
+        const labels = Array.from({ length: 7 }, (_, i) => WEEK[(offset + i) % 7]);
+        const dots = labels.map((label, i) => {
+          const date = shiftDate(t, i - offset);
+          const ok = logs.some((l) => l.habitId === h.id && l.date === date);
+          return `<div class="habit-dot ${ok ? 'done' : ''}" data-habit="${h.id}" data-date="${date}" title="${date}">${label}</div>`;
+        }).join('');
+        return `<div class="card tight" style="box-shadow:none">
+          <div class="habit-card-head">
+            <div class="habit-icon" style="background:${h.color}22;color:${h.color}"><i data-lucide="${h.icon}"></i></div>
+            <div style="flex:1"><div style="font-weight:600">${h.name}</div><div class="tiny muted">${h.description || h.target}</div></div>
+            <span class="habit-streak">连续 ${habitStreak(h.id)} 天</span>
+          </div>
+          <div class="row-between" style="margin-bottom:12px">
+            <span class="tiny muted">${h.category || '其他'} · ${h.frequency === 'weekly' ? '每周' : '每天'} · 完成率 ${habitRate(h.id)}%</span>
+            <button class="btn btn-sm habit-check ${done ? 'is-done' : ''}" data-today="${h.id}" type="button">${done ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 6"/></svg> 已打卡' : '打卡'}</button>
+          </div>
+          <div class="habit-dots">${dots}</div>
+          <div class="row" style="margin-top:12px;gap:5px">
+            <button class="btn btn-sm btn-ghost" data-edit="${h.id}" type="button">编辑</button>
+            <button class="btn btn-sm btn-ghost" data-del="${h.id}" type="button" style="color:var(--danger)">删除</button>
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty"><i data-lucide="sparkles"></i><div>还没有习惯，点击右上角新建</div></div>';
+      lucide.createIcons();
+
+      document.querySelectorAll('[data-today]').forEach((b) => b.addEventListener('click', () => {
+        const added = Data.toggleHabit(b.dataset.today, today());
+        toast(added ? '打卡成功，统计已更新' : '已取消今日打卡', added ? 'success' : 'info');
+        render();
+      }));
+      document.querySelectorAll('[data-habit]').forEach((el) => el.addEventListener('click', () => {
+        const added = Data.toggleHabit(el.dataset.habit, el.dataset.date);
+        toast(added ? '打卡成功' : '已取消打卡', added ? 'success' : 'info');
+        render();
+      }));
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openHabitModal(Data.getHabit(b.dataset.edit))));
+      document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+        const h = Data.getHabit(b.dataset.del);
+        openModal({
+          title: '删除习惯', danger: true, confirmText: '确认删除',
+          body: `<p style="font-size:13px;line-height:1.8">确定删除「${h.name}」吗？该习惯的所有打卡记录也会一并删除。</p>`,
+          onConfirm: () => { closeModal(); Data.deleteHabit(h.id); toast('习惯已删除'); render(); }
+        });
+      }));
+    }
+
+    function renderChart() {
+      const data = habitDaily(7);
+      const ctx = document.getElementById('habit-chart').getContext('2d');
+      const css = getComputedStyle(document.documentElement);
+      const brand = css.getPropertyValue('--brand').trim() || '#7775d8';
+      const ink3 = css.getPropertyValue('--ink-3').trim() || '#8b90a3';
+      const line = css.getPropertyValue('--line').trim() || '#eceef5';
+      if (barChart) barChart.destroy();
+      barChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.map((d) => d.date.slice(5)),
+          datasets: [{
+            label: '完成习惯数',
+            data: data.map((d) => d.count),
+            backgroundColor: data.map((_, i) => brand + (0.55 + i * 0.06).toFixed(2).slice(2)),
+            borderRadius: 7, barPercentage: 0.6
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: ink3, font: { size: 11 } } },
+            y: { beginAtZero: true, grid: { color: line }, ticks: { color: ink3, font: { size: 11 }, precision: 0 } }
+          }
+        }
+      });
+    }
+
+    function renderHeatmap() {
+      const logs = Data.habitLogs();
+      const total = Data.habits().length || 1;
+      const t = today();
+      const WEEKS = 14;
+      const tDate = new Date(`${t}T12:00:00`);
+      const mondayOffset = (tDate.getDay() + 6) % 7;
+      const thisMonday = shiftDate(t, -mondayOffset);
+      const firstMonday = shiftDate(thisMonday, -(WEEKS - 1) * 7);
+
+      // 顶部月份标签：某列周一进入新月份时标注
+      let monthHtml = '';
+      let prevMonth = -1;
+      for (let c = 0; c < WEEKS; c++) {
+        const colDate = new Date(`${shiftDate(firstMonday, c * 7)}T12:00:00`);
+        const m = colDate.getMonth();
+        if (m !== prevMonth) {
+          monthHtml += `<span style="grid-column:${c + 1}">${m + 1}月</span>`;
+          prevMonth = m;
+        }
+      }
+      const months = document.getElementById('gh-months');
+      months.style.gridTemplateColumns = `repeat(${WEEKS}, 12px)`;
+      months.innerHTML = monthHtml;
+
+      // 左侧星期标签：一 / 三 / 五
+      document.getElementById('gh-days').innerHTML = ['一','','三','','五','',''].map((x) => `<span>${x}</span>`).join('');
+
+      // 按列（周）填充格子，每列 7 天（周一→周日）
+      let html = '';
+      for (let c = 0; c < WEEKS; c++) {
+        for (let r = 0; r < 7; r++) {
+          const date = shiftDate(firstMonday, c * 7 + r);
+          const future = date > t;
+          const count = logs.filter((l) => l.date === date).length;
+          const ratio = count / total;
+          const level = count === 0 ? 0 : ratio < 0.34 ? 1 : ratio < 0.67 ? 2 : ratio < 1 ? 3 : 4;
+          html += `<div class="heat-cell ${future ? 'future' : ''}" data-level="${future ? 0 : level}" data-date="${date}" title="${date} · ${count} 项"></div>`;
+        }
+      }
+      const host = document.getElementById('heatmap');
+      host.style.gridTemplateColumns = `repeat(${WEEKS}, 12px)`;
+      host.innerHTML = html;
+      host.querySelectorAll('[data-date]').forEach((cell) => cell.addEventListener('click', () => {
+        if (cell.dataset.date > t) return;
+        openDayLog(cell.dataset.date);
+      }));
+      document.getElementById('heatmap-range').textContent = `${firstMonday} 至 ${t}`;
+    }
+
+    function logBody(date) {
+      const doneIds = new Set(Data.habitLogs().filter((l) => l.date === date).map((l) => l.habitId));
+      return `
+        <div class="small muted">${date} · 已完成 ${doneIds.size}/${Data.habits().length} 项，可直接补打卡或取消。</div>
+        <div class="log-list">
+          ${Data.habits().map((h) => `<div class="log-row">
+            <span class="habit-icon" style="width:32px;height:32px;border-radius:9px;background:${h.color}22;color:${h.color}"><i data-lucide="${h.icon}"></i></span>
+            <span style="flex:1"><strong style="font-weight:600">${h.name}</strong><div class="tiny muted">${h.target || h.description || ''}</div></span>
+            <button class="btn btn-sm habit-check ${doneIds.has(h.id) ? 'is-done' : ''}" data-log-toggle="${h.id}" type="button">${doneIds.has(h.id) ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 6"/></svg> 已打卡' : '打卡'}</button>
+          </div>`).join('') || '<div class="empty">还没有习惯，请先新建</div>'}
+        </div>`;
+    }
+
+    function openDayLog(date) {
+      const handle = openModal({
+        title: `${date} 打卡记录`,
+        body: logBody(date),
+        confirmText: '关闭',
+        onConfirm: () => { closeModal(handle); window.removeEventListener('lifeos:data-changed', refresh); }
+      });
+
+      function bind() {
+        lucide.createIcons();
+        handle.el.querySelectorAll('[data-log-toggle]').forEach((b) => b.addEventListener('click', () => Data.toggleHabit(b.dataset.logToggle, date)));
+      }
+      function refresh() {
+        if (!document.body.contains(handle.el)) {
+          window.removeEventListener('lifeos:data-changed', refresh);
+          return;
+        }
+        handle.update({ body: logBody(date) });
+        bind();
+      }
+      bind();
+      window.addEventListener('lifeos:data-changed', refresh);
+    }
+
+    function render() { renderStats(); renderHabits(); renderChart(); renderHeatmap(); }
+
+    function openHabitModal(habit) {
+      const v = habit || {};
+      const icons = ['book-open','activity','languages','moon','dumbbell','droplet','coffee','sun'];
+      const body = `
+        <div class="field"><label>习惯名称 *</label><input class="input" name="name" value="${v.name || ''}" placeholder="例如：阅读"></div>
+        <div class="field"><label>习惯描述</label><input class="input" name="description" value="${v.description || ''}" placeholder="例如：每天 30 分钟"></div>
+        <div class="field"><label>图标</label><select class="select" name="icon">${icons.map((i) => `<option value="${i}" ${v.icon === i ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+        <div class="field-row">
+          <div class="field"><label>分类</label><select class="select" name="category">${['学习成长','健康生活','生活作息','个人发展','其他'].map((c) => `<option ${v.category === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>打卡频率</label><select class="select" name="frequency"><option value="daily" ${v.frequency === 'daily' ? 'selected' : ''}>每天</option><option value="weekly" ${v.frequency === 'weekly' ? 'selected' : ''}>每周指定日期</option></select></div>
+        </div>
+        <div class="field"><label>每日目标描述</label><input class="input" name="target" value="${v.target || ''}" placeholder="例如：每天 30 分钟"></div>`;
+      openModal({
+        title: habit ? '编辑习惯' : '新建习惯', body,
+        onConfirm: (values) => {
+          if (!values.name.trim()) { toast('请填写习惯名称', 'warn'); return; }
+          const patch = { ...values, name: values.name.trim(), color: v.color || '#7775d8' };
+          if (habit) Data.updateHabit(habit.id, patch);
+          else Data.addHabit({ id: uid('habit'), createdAt: today(), ...patch });
+          closeModal(); toast(habit ? '习惯已更新' : '习惯已创建'); render();
+        }
+      });
+    }
+
+    document.getElementById('new-habit').addEventListener('click', () => openHabitModal(null));
+    document.addEventListener('lifeos:ready', render);
+    window.addEventListener('lifeos:data-changed', render);
+  </script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Overview · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="greeting">
+          <div>
+            <h1 id="greeting">你好，用户</h1>
+            <p id="greeting-sub">加载中…</p>
+          </div>
+          <div class="row">
+            <button class="icon-btn" id="btn-focus" title="开始专注" aria-label="开始专注" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </button>
+            <button class="btn btn-primary" id="btn-new-task" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              新建任务
+            </button>
+          </div>
+        </div>
+
+        <div class="grid g-4" id="stats" style="margin-bottom:20px"></div>
+
+        <div class="dash-grid">
+          <div class="dash-left">
+            <section class="card">
+              <div class="card-head">
+                <div class="section-title">今日任务</div>
+                <a class="link" href="pages/tasks.html">查看全部任务 →</a>
+              </div>
+              <div class="today-progress">
+                <div class="row-between"><span class="small muted">今日进度</span><strong id="today-progress-text">0 / 0</strong></div>
+                <div class="progress" style="margin-top:8px"><i id="today-progress-bar"></i></div>
+              </div>
+              <div id="today-tasks"></div>
+            </section>
+          </div>
+          <div class="dash-right">
+            <section class="card focus-card">
+              <div class="card-head">
+                <div class="section-title">今日聚焦</div>
+                <span class="small muted">目标与习惯</span>
+              </div>
+              <div class="focus-block">
+                <div class="row-between" style="margin-bottom:10px">
+                  <span class="focus-block-title">目标进度</span>
+                  <a class="link" href="pages/goals.html">全部 →</a>
+                </div>
+                <div id="goal-list"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="card" style="margin-top:var(--sp-5)">
+          <div class="card-head">
+            <div class="section-title">今日打卡</div>
+            <a class="link" href="pages/habits.html">管理习惯 →</a>
+          </div>
+          <div class="habit-tiles" id="habit-tiles"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/vendor/lucide.min.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/analytics.js"></script>
+  <script src="js/components/toast.js"></script>
+  <script src="js/components/modal.js"></script>
+  <script src="js/components/sidebar.js"></script>
+  <script src="js/components/focus-timer.js"></script>
+  <script src="js/components/task-form.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+
+    const { Data, uid } = window.LifeOS.data;
+    const { todayStats, today, goalProgress, habitStreak, sortTasks } = window.LifeOS.analytics;
+    const { openFocusTimer } = window.LifeOS.focusTimer;
+    const { openModal, closeModal } = window.LifeOS.modal;
+    const { toast } = window.LifeOS.toast;
+
+    function renderGreeting() {
+      const h = new Date().getHours();
+      const word = h < 6 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+      const profile = Data.profile();
+      document.getElementById('greeting').textContent = `${word}，${profile.name || '用户'}`;
+      const d = new Date();
+      const week = ['日','一','二','三','四','五','六'][d.getDay()];
+      const s = todayStats();
+      document.getElementById('greeting-sub').textContent =
+        `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 · 星期${week} · 今天已完成 ${s.taskDone}/${s.taskTotal} 项任务`;
+    }
+
+    function renderStats() {
+      const s = todayStats();
+      const items = [
+        { label: '今日任务', value: Math.max(0, s.taskTotal - s.taskDone), foot: `今日共 ${s.taskTotal} 项 · 已完成 ${s.taskDone} 项`, icon: 'list-checks', cls: '' },
+        { label: '已完成', value: s.taskDone, foot: '今日已完成任务数量', icon: 'circle-check', cls: 'ok' },
+        { label: '专注时间', value: s.focusMinutes, unit: 'min', foot: '今日累计专注时长', icon: 'timer', cls: 'info' },
+        { label: '习惯完成率', value: `${s.habitRate}%`, foot: `${s.habitDone}/${s.habitTotal} 项习惯已打卡`, icon: 'flame', cls: 'warn' }
+      ];
+      document.getElementById('stats').innerHTML = items.map((i) => `
+        <div class="stat">
+          <div class="stat-label">${i.label}<span class="stat-icon ${i.cls}"><i data-lucide="${i.icon}"></i></span></div>
+          <div class="stat-value">${i.value}${i.unit ? `<small>${i.unit}</small>` : ''}</div>
+          <div class="stat-foot">${i.foot}</div>
+        </div>`).join('');
+      lucide.createIcons();
+    }
+
+    function renderTodayProgress() {
+      const s = todayStats();
+      document.getElementById('today-progress-text').textContent = `${s.taskDone} / ${s.taskTotal}`;
+      document.getElementById('today-progress-bar').style.width = `${s.taskTotal ? Math.round(s.taskDone / s.taskTotal * 100) : 0}%`;
+    }
+
+    function renderTodayTasks() {
+      const t = today();
+      const tasks = sortTasks(Data.tasks().filter((x) => x.dueDate === t && x.status !== 'archived')).slice(0, 8);
+      const host = document.getElementById('today-tasks');
+      if (!tasks.length) {
+        host.innerHTML = '<div class="empty"><i data-lucide="inbox"></i><div>今天还没有任务</div></div>';
+        lucide.createIcons();
+        return;
+      }
+      host.innerHTML = tasks.map((task) => {
+        const done = task.status === 'completed';
+        const goal = task.goalId ? Data.getGoal(task.goalId) : null;
+        return `<div class="task-line ${done ? 'done' : ''}">
+          <div class="row" style="min-width:0">
+            <button class="check ${done ? 'checked' : ''}" data-toggle="${task.id}" type="button" aria-label="切换完成">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6"/></svg>
+            </button>
+            <div style="min-width:0">
+              <div class="title">${task.title}</div>
+              <div class="meta">${goal ? `目标：${goal.title}` : task.category || '其他'} · 截止 ${task.dueDate}</div>
+            </div>
+          </div>
+          <span class="badge ${task.priority}">${task.priority === 'high' ? '高' : task.priority === 'medium' ? '中' : '低'}</span>
+        </div>`;
+      }).join('');
+      host.querySelectorAll('[data-toggle]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const task = Data.toggleTask(b.dataset.toggle);
+          const g = task && task.goalId ? Data.getGoal(task.goalId) : null;
+          toast(g ? `已完成，目标「${g.title}」进度已更新` : '任务状态已更新');
+          render();
+        });
+      });
+    }
+
+    function renderGoals() {
+      const goals = Data.goals().filter((g) => g.status === 'active').slice(0, 3);
+      document.getElementById('goal-list').innerHTML = goals.map((g) => {
+        const p = goalProgress(g.id);
+        return `<div style="margin-bottom:14px">
+          <div class="row-between" style="margin-bottom:6px">
+            <span style="font-size:13px;font-weight:550">${g.title}</span>
+            <span class="small muted">${p.percent}%</span>
+          </div>
+          <div class="progress ${p.percent >= 60 ? 'ok' : ''}"><i style="width:${p.percent}%"></i></div>
+        </div>`;
+      }).join('') || '<div class="empty small">暂无进行中的目标</div>';
+    }
+
+    function renderHabits() {
+      const habits = Data.habits();
+      const t = today();
+      const logs = Data.habitLogs();
+      const host = document.getElementById('habit-tiles');
+      if (!habits.length) {
+        host.innerHTML = '<div class="empty small"><i data-lucide="sparkles"></i><div>还没有习惯，去设置页新建</div></div>';
+        lucide.createIcons();
+        return;
+      }
+      host.innerHTML = habits.map((h) => {
+        const done = logs.some((l) => l.habitId === h.id && l.date === t);
+        return `<div class="habit-tile ${done ? 'is-done' : ''}">
+          <div class="habit-tile-ico" style="background:${h.color}1f;color:${h.color}"><i data-lucide="${h.icon}"></i></div>
+          <div class="habit-tile-name">${h.name}</div>
+          <div class="habit-tile-sub">${h.target || h.description || (h.frequency === 'weekly' ? '每周' : '每天')}</div>
+          <button class="habit-tile-btn ${done ? 'is-done' : ''}" data-habit="${h.id}" type="button" aria-label="${done ? '取消打卡' : '打卡'}">
+            ${done ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 6"/></svg> 已打卡' : '打卡'}
+          </button>
+        </div>`;
+      }).join('');
+      lucide.createIcons();
+      host.querySelectorAll('[data-habit]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const added = Data.toggleHabit(b.dataset.habit, today());
+          toast(added ? '打卡成功，完成率已更新' : '已取消今日打卡', added ? 'success' : 'info');
+          render();
+        });
+      });
+    }
+
+    function render() {
+      renderGreeting(); renderStats(); renderTodayProgress(); renderTodayTasks(); renderGoals(); renderHabits();
+    }
+
+    function openNewTask() {
+      const goals = Data.goals().filter((g) => g.status === 'active');
+      const body = `
+        <div class="field"><label>任务名称</label><input class="input" name="title" placeholder="例如：完成首页设计"></div>
+        <div class="field"><label>任务描述</label><input class="input" name="description" placeholder="补充说明（可选）"></div>
+        <div class="field-row">
+          <div class="field"><label>优先级</label><select class="select" name="priority"><option value="high">高</option><option value="medium" selected>中</option><option value="low">低</option></select></div>
+          <div class="field"><label>分类</label><select class="select" name="category"><option>学习</option><option>工作</option><option>生活</option><option>其他</option></select></div>
+        </div>
+        <div class="field"><label>截止日期</label><input class="input" type="date" name="dueDate" value="${today()}"></div>
+        <div class="field-row">
+          <div class="field"><label>关联目标</label><select class="select" name="goalId"><option value="">不关联</option>${goals.map((g) => `<option value="${g.id}">${g.title}</option>`).join('')}</select></div>
+          <div class="field"><label>目标阶段</label><input class="input" name="stage" placeholder="可选"></div>
+        </div>`;
+      openModal({
+        title: '新建任务', body,
+        onConfirm: (v) => {
+          if (!v.title.trim()) { toast('请填写任务名称', 'warn'); return; }
+          Data.addTask({
+            id: uid('task'), title: v.title.trim(), description: v.description,
+            priority: v.priority, status: 'todo', category: v.category,
+            dueDate: v.dueDate, goalId: v.goalId || null, stage: v.stage || '',
+            createdAt: today(), completedAt: null
+          });
+          closeModal(); toast('任务已创建，首页统计已更新'); render();
+        }
+      });
+    }
+
+    document.getElementById('btn-new-task').addEventListener('click', openNewTask);
+    document.getElementById('btn-focus').addEventListener('click', () => openFocusTimer());
+    document.addEventListener('lifeos:ready', render);
+    window.addEventListener('lifeos:data-changed', render);
+  </script>
+</body>
+</html>

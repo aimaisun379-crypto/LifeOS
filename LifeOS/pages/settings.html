@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Settings · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-sub">Customize your LifeOS experience.</p>
+          </div>
+        </div>
+
+        <div class="settings-shell">
+          <nav class="settings-nav">
+            <button class="active" data-sec="profile" type="button"><i data-lucide="user"></i>资料与偏好</button>
+            <button data-sec="appearance" type="button"><i data-lucide="palette"></i>外观设置</button>
+            <button data-sec="data" type="button"><i data-lucide="database"></i>数据管理</button>
+          </nav>
+
+          <div class="stack settings-content">
+            <section class="card" id="sec-profile">
+              <div class="card-head"><div class="section-title">个人资料</div></div>
+              <div class="profile-hero">
+                <div class="profile-avatar" id="profile-avatar">U</div>
+                <div><div style="font-weight:650;font-size:17px" id="profile-name">用户</div>
+                  <div class="small muted" id="profile-role">学生 · 效率管理实践者</div></div>
+              </div>
+              <div class="stack" style="gap:12px">
+                <div class="field-row">
+                  <div class="field"><label>用户昵称</label><input class="input" id="input-name"></div>
+                  <div class="field"><label>个人身份标识</label><input class="input" id="input-role"></div>
+                </div>
+                <div class="field"><label>个人简介</label><input class="input" id="input-bio"></div>
+                <button class="btn btn-primary" id="save-profile" style="align-self:flex-start">保存资料</button>
+              </div>
+              <div class="divider"></div>
+              <div class="card-head"><div class="section-title">偏好设置</div></div>
+              <div class="setting-row">
+                <div><div class="label">每周起始日</div><div class="desc">影响日历与周统计的分组方式</div></div>
+                <select class="select" id="pref-weekstart" style="width:auto"><option value="Monday">星期一</option><option value="Sunday">星期日</option></select>
+              </div>
+              <div class="setting-row">
+                <div><div class="label">默认任务视图</div><div class="desc">打开 Tasks 页面时的视图</div></div>
+                <select class="select" id="pref-view" style="width:auto"><option value="list">列表</option><option value="calendar">日历</option></select>
+              </div>
+              <div class="setting-row">
+                <div><div class="label">默认统计时间范围</div><div class="desc">Analytics 页面默认筛选范围</div></div>
+                <select class="select" id="pref-range" style="width:auto"><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="all">全部时间</option></select>
+              </div>
+              <div class="setting-row">
+                <div><div class="label">默认专注时长</div><div class="desc">番茄钟单轮专注分钟数（1–180）</div></div>
+                <input class="input" id="pref-focus" type="number" min="1" max="180" style="width:96px">
+              </div>
+              <div class="setting-row">
+                <div><div class="label">默认休息时长</div><div class="desc">番茄钟单轮休息分钟数（1–60）</div></div>
+                <input class="input" id="pref-break" type="number" min="1" max="60" style="width:96px">
+              </div>
+            </section>
+
+            <section class="card hidden" id="sec-appearance">
+              <div class="card-head"><div class="section-title">外观设置</div></div>
+              <div class="theme-picker" id="theme-picker">
+                <div class="theme-opt" data-theme-opt="light"><span class="theme-swatch swatch-light"></span>浅色模式</div>
+                <div class="theme-opt" data-theme-opt="dark"><span class="theme-swatch swatch-dark"></span>深色模式</div>
+              </div>
+              <div class="divider"></div>
+              <div class="section-title" style="font-size:13px;margin-bottom:10px">主题色</div>
+              <div class="theme-picker accent-picker" id="accent-picker">
+                <div class="theme-opt" data-accent-opt="violet"><span class="theme-swatch swatch-violet"></span>LifeOS 紫</div>
+                <div class="theme-opt" data-accent-opt="ocean"><span class="theme-swatch swatch-ocean"></span>海盐蓝</div>
+                <div class="theme-opt" data-accent-opt="forest"><span class="theme-swatch swatch-forest"></span>森林绿</div>
+                <div class="theme-opt" data-accent-opt="sunset"><span class="theme-swatch swatch-sunset"></span>暖阳橙</div>
+              </div>
+              <div class="small muted accent-note">主题色会同步到按钮、导航选中态、进度条、热力图和图表主色；刷新页面后仍然保留。头像固定显示默认 U，不随主题色变化。</div>
+              <div style="margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:var(--r-md)">
+                <div class="row-between" style="margin-bottom:10px"><span style="font-weight:550">外观预览</span><span class="tag">卡片</span></div>
+                <div class="progress"><i style="width:65%"></i></div>
+                <div class="row" style="margin-top:12px"><span class="badge high">高优先级</span><span class="badge done">已完成</span><span class="btn btn-sm btn-primary">主色按钮</span></div>
+              </div>
+            </section>
+
+            <section class="card hidden" id="sec-data">
+              <div class="card-head"><div class="section-title">数据管理</div></div>
+              <div class="setting-row">
+                <div><div class="label">导出数据</div><div class="desc">将所有任务、目标、习惯和记录导出为 JSON 文件</div></div>
+                <button class="btn" id="export-data" type="button">导出 JSON</button>
+              </div>
+              <div class="setting-row">
+                <div><div class="label">导入数据</div><div class="desc">从之前导出的 JSON 文件恢复数据</div></div>
+                <label class="btn" style="cursor:pointer">选择文件<input type="file" id="import-file" accept="application/json" hidden></label>
+              </div>
+              <div class="setting-row danger-row">
+                <div><div class="label">清空所有数据</div><div class="desc">删除全部任务、目标、习惯、打卡与专注记录，回到空白状态，适合开始记录自己的真实任务；外观与偏好设置会保留（需二次确认）</div></div>
+                <button class="btn btn-danger" id="clear-data" type="button">清空所有数据</button>
+              </div>
+              <div class="setting-row">
+                <div><div class="label">恢复默认数据</div><div class="desc">清空当前数据并恢复 30 天 Demo Seed，适合答辩演示前使用（需二次确认）</div></div>
+                <button class="btn" id="reset-demo" type="button">恢复默认数据</button>
+              </div>
+              <div class="divider"></div>
+              <div class="tiny muted">LifeOS 1.0 · 纯前端实现 · HTML5 / CSS3 / 原生 JavaScript（IIFE + 命名空间）/ Chart.js / Lucide Icons · 数据保存在本机浏览器。</div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/seed.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/analytics.js"></script>
+  <script src="../js/components/toast.js"></script>
+  <script src="../js/components/modal.js"></script>
+  <script src="../js/components/sidebar.js"></script>
+  <script src="../js/components/focus-timer.js"></script>
+  <script src="../js/components/task-form.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+    const { applyAppearance } = window.LifeOS.app;
+    const { Data } = window.LifeOS.data;
+    const { toast } = window.LifeOS.toast;
+    const { confirmDialog, openModal, closeModal } = window.LifeOS.modal;
+
+    const ACCENT_NAMES = { violet: 'LifeOS 紫', ocean: '海盐蓝', forest: '森林绿', sunset: '暖阳橙' };
+
+    function fillProfile() {
+      const p = Data.profile();
+      document.getElementById('input-name').value = p.name || '';
+      document.getElementById('input-role').value = p.role || '';
+      document.getElementById('input-bio').value = p.bio || '';
+      document.getElementById('profile-name').textContent = p.name || '用户';
+      document.getElementById('profile-role').textContent = p.role || '个人用户';
+      document.getElementById('profile-avatar').textContent = 'U';
+    }
+
+    function fillSettings() {
+      const s = Data.settings();
+      const accent = s.accent || 'violet';
+      document.querySelectorAll('[data-theme-opt]').forEach((el) => el.classList.toggle('active', el.dataset.themeOpt === s.theme));
+      document.querySelectorAll('[data-accent-opt]').forEach((el) => el.classList.toggle('active', el.dataset.accentOpt === accent));
+      document.getElementById('pref-weekstart').value = s.weekStart || 'Monday';
+      document.getElementById('pref-view').value = s.defaultTaskView || 'list';
+      document.getElementById('pref-range').value = String(s.defaultRange || 7);
+      document.getElementById('pref-focus').value = String(s.focusMinutes || 25);
+      document.getElementById('pref-break').value = String(s.breakMinutes || 5);
+    }
+
+    document.getElementById('save-profile').addEventListener('click', () => {
+      const p = Data.profile();
+      p.name = document.getElementById('input-name').value.trim() || '用户';
+      p.role = document.getElementById('input-role').value.trim();
+      p.bio = document.getElementById('input-bio').value.trim();
+      Data.saveProfile(p);
+      fillProfile();
+      toast('个人资料已保存');
+    });
+
+    document.querySelectorAll('[data-theme-opt]').forEach((el) => el.addEventListener('click', () => {
+      const s = Data.settings();
+      s.theme = el.dataset.themeOpt;
+      Data.saveSettings(s);
+      applyAppearance();
+      fillSettings();
+      toast(`已切换到${s.theme === 'dark' ? '深色' : '浅色'}模式`, 'info');
+    }));
+
+    document.querySelectorAll('[data-accent-opt]').forEach((el) => el.addEventListener('click', () => {
+      const s = Data.settings();
+      s.accent = el.dataset.accentOpt;
+      Data.saveSettings(s);
+      applyAppearance();
+      fillSettings();
+      toast(`已切换到${ACCENT_NAMES[s.accent]}主题色`, 'info');
+    }));
+
+    const prefMap = { 'pref-weekstart': 'weekStart', 'pref-view': 'defaultTaskView' };
+    Object.entries(prefMap).forEach(([id, key]) => {
+      document.getElementById(id).addEventListener('change', (e) => {
+        const s = Data.settings();
+        s[key] = e.target.value;
+        Data.saveSettings(s);
+        toast('偏好已保存', 'info');
+      });
+    });
+    [['pref-focus', 'focusMinutes', 1, 180, 25], ['pref-break', 'breakMinutes', 1, 60, 5]].forEach(([id, key, min, max, fallback]) => {
+      document.getElementById(id).addEventListener('change', (e) => {
+        let v = parseInt(e.target.value, 10);
+        v = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+        e.target.value = String(v);
+        const s = Data.settings(); s[key] = v; Data.saveSettings(s);
+        toast('时长已保存', 'info');
+      });
+    });
+    document.getElementById('pref-range').addEventListener('change', (e) => {
+      const s = Data.settings();
+      s.defaultRange = e.target.value === 'all' ? 'all' : Number(e.target.value);
+      Data.saveSettings(s);
+      toast('默认统计范围已保存', 'info');
+    });
+
+    document.getElementById('export-data').addEventListener('click', () => {
+      const blob = new Blob([Data.exportAll()], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `LifeOS-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('数据已导出');
+    });
+
+    document.getElementById('import-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const json = await file.text();
+      e.target.value = '';
+      confirmDialog('导入会覆盖当前所有数据（任务、目标、习惯与记录），确定继续吗？', () => {
+        try {
+          Data.importAll(json);
+          toast('数据导入成功，页面即将刷新');
+          setTimeout(() => location.reload(), 700);
+        } catch (err) {
+          toast(`导入失败：${err.message}`, 'error');
+        }
+      }, '导入数据');
+    });
+
+    document.getElementById('clear-data').addEventListener('click', () => {
+      const counts = [
+        ['任务', Data.tasks().length],
+        ['目标', Data.goals().length],
+        ['习惯', Data.habits().length],
+        ['打卡记录', Data.habitLogs().length],
+        ['专注记录', Data.focusSessions().length]
+      ];
+      const body = `
+        <p class="small muted" style="margin:0 0 12px">清空后会回到空白状态，你可以从今天开始记录自己的任务。当前将被删除的数据：</p>
+        <div class="clear-summary">
+          ${counts.map(([k, v]) => `<div><span>${k}</span><strong>${v}</strong></div>`).join('')}
+        </div>
+        <p class="tiny muted" style="margin:14px 0 0">主题、主题色、每周起始日等偏好设置会保留。清空后不会再自动灌入演示数据；如果想回到演示状态，可以再点「恢复默认数据」。操作不可撤销，建议先导出 JSON 备份。</p>`;
+      openModal({
+        title: '清空所有数据',
+        body,
+        confirmText: '确认清空',
+        danger: true,
+        onConfirm: () => {
+          Data.clearBusinessData();
+          closeModal();
+          toast('数据已清空，可以从零开始记录');
+          setTimeout(() => { location.href = '../index.html'; }, 700);
+        }
+      });
+    });
+
+    const SECTIONS = ['profile', 'appearance', 'data'];
+    function activateSection(sec) {
+      const active = SECTIONS.includes(sec) ? sec : 'profile';
+      document.querySelectorAll('.settings-nav button').forEach((b) => b.classList.toggle('active', b.dataset.sec === active));
+      SECTIONS.forEach((id) => document.getElementById(`sec-${id}`).classList.toggle('hidden', id !== active));
+    }
+    document.querySelectorAll('.settings-nav button').forEach((b) => b.addEventListener('click', () => {
+      location.hash = b.dataset.sec;
+      activateSection(b.dataset.sec);
+    }));
+    window.addEventListener('hashchange', () => activateSection(location.hash.slice(1)));
+
+    document.addEventListener('lifeos:ready', () => {
+      lucide.createIcons(); fillProfile(); fillSettings();
+      activateSection(location.hash.slice(1));
+    });
+    window.addEventListener('lifeos:data-changed', () => { fillProfile(); fillSettings(); });
+  </script>
+</body>
+</html>

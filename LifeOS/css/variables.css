@@ -1,0 +1,155 @@
+/* LifeOS — Modern Minimal + Soft Productivity */
+:root {
+  --brand: #7775d8;
+  --brand-2: #a7a4ef;
+  --brand-soft: #efeffb;
+  --brand-deep: #6361c6;
+
+  --bg: #f7f8fc;
+  --card: #ffffff;
+  --ink: #25263a;
+  --ink-2: #6d7286;
+  --ink-3: #8b90a3;
+  --line: #edeef5;
+  --line-2: #e1e4ee;
+  --avatar-bg: #6d7286;
+
+  --ok: #35b88a;
+  --ok-soft: #e7f7f1;
+  --warn: #f2b45e;
+  --warn-soft: #fdf3e4;
+  --danger: #e87979;
+  --danger-soft: #fdeced;
+  --info: #6f9cf5;
+  --info-soft: #eaf1fe;
+
+  /* 图表分类色：低饱和辅助色，与主色紫色协调 */
+  --c-teal: #6fb7ad;
+  --c-amber: #d6a86a;
+  --c-coral: #d98f8f;
+  --c-blue: #8b93dd;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-pill: 999px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 28px;
+  --sp-8: 32px;
+
+  --shadow-xs: 0 1px 3px rgba(37, 38, 58, 0.03);
+  --shadow-sm: 0 4px 16px rgba(37, 38, 58, 0.04);
+  --shadow-md: 0 10px 30px rgba(37, 38, 58, 0.07);
+  --shadow-lg: 0 20px 50px rgba(37, 38, 58, 0.16);
+
+  --sidebar-w: 230px;
+  --topbar-h: 72px;
+  --content-max: 1380px;
+
+  --font: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --ease: 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 主题色：只替换品牌色与图表主色，状态色保持不变 */
+[data-accent="violet"] {
+  --brand: #7775d8;
+  --brand-2: #a7a4ef;
+  --brand-soft: #efeffb;
+  --brand-deep: #6361c6;
+  --c-blue: #8b93dd;
+}
+
+[data-accent="ocean"] {
+  --brand: #4c8fd6;
+  --brand-2: #86baea;
+  --brand-soft: #e9f3fd;
+  --brand-deep: #3576bd;
+  --c-blue: #7fa9df;
+}
+
+[data-accent="forest"] {
+  --brand: #3fa88f;
+  --brand-2: #7bccb8;
+  --brand-soft: #e7f6f1;
+  --brand-deep: #2e8874;
+  --c-blue: #79b9b6;
+}
+
+[data-accent="sunset"] {
+  --brand: #e08b58;
+  --brand-2: #edb48f;
+  --brand-soft: #fdf0e7;
+  --brand-deep: #c4713f;
+  --c-blue: #d9a78d;
+}
+
+[data-theme="dark"] {
+  --brand: #9b98ea;
+  --brand-2: #b8b5f2;
+  --brand-soft: #2c2b47;
+  --brand-deep: #b8b5f2;
+
+  --bg: #151622;
+  --card: #1f2030;
+  --ink: #eceefb;
+  --ink-2: #b2b6c9;
+  --ink-3: #858aa2;
+  --line: #2d2f40;
+  --line-2: #3a3c51;
+  --avatar-bg: #4b5066;
+
+  --ok-soft: #1e3a33;
+  --warn-soft: #3d3224;
+  --danger-soft: #402a2e;
+  --info-soft: #26344d;
+
+  --c-teal: #7fd0c4;
+  --c-amber: #e7bb7e;
+  --c-coral: #e89e9e;
+  --c-blue: #9ea5ea;
+
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* 深色模式下的主题色覆盖 */
+[data-theme="dark"][data-accent="violet"] {
+  --brand: #9b98ea;
+  --brand-2: #b8b5f2;
+  --brand-soft: #2c2b47;
+  --brand-deep: #b8b5f2;
+  --c-blue: #9ea5ea;
+}
+
+[data-theme="dark"][data-accent="ocean"] {
+  --brand: #70b4e8;
+  --brand-2: #9cd0f2;
+  --brand-soft: #223b52;
+  --brand-deep: #9cd0f2;
+  --c-blue: #7fb6e4;
+}
+
+[data-theme="dark"][data-accent="forest"] {
+  --brand: #6ac9b2;
+  --brand-2: #94dccc;
+  --brand-soft: #1e3d38;
+  --brand-deep: #94dccc;
+  --c-blue: #79c4b8;
+}
+
+[data-theme="dark"][data-accent="sunset"] {
+  --brand: #f0a978;
+  --brand-2: #f5c29d;
+  --brand-soft: #4a3328;
+  --brand-deep: #f5c29d;
+  --c-blue: #e6ad88;
+}

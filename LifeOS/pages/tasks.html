@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Tasks · LifeOS</title>
+  <script>
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('lifeos:settings') || '{}');
+        var accents = ['violet', 'ocean', 'forest', 'sunset'];
+        document.documentElement.setAttribute('data-theme', s.theme === 'dark' ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-accent', accents.includes(s.accent) ? s.accent : 'violet');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/common.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/pages.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-root"></div>
+    <div class="main-area">
+      <div id="topbar-root"></div>
+      <main class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">My Tasks <span class="title-count" id="title-count"></span><span class="title-inline" id="title-inline"></span></h1>
+            <p class="page-sub">Organize your work and stay focused.</p>
+          </div>
+          <button class="btn btn-primary" id="new-task" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            新建任务
+          </button>
+        </div>
+
+        <div class="filter-bar">
+          <input class="input" id="f-search" placeholder="搜索任务名称…">
+          <button class="btn btn-sm" id="advanced-toggle" type="button">高级筛选
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:13px;height:13px"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <span class="filter-spacer"></span>
+          <select class="select" id="f-sort" title="排序方式">
+            <option value="smart">智能排序</option>
+            <option value="due">按截止日期</option>
+            <option value="priority">按优先级</option>
+            <option value="created">按创建时间</option>
+          </select>
+          <button class="btn btn-sm" id="sort-dir" type="button" title="切换升降序">升序 ↑</button>
+          <button class="btn btn-sm active-toggle" id="hide-done" type="button">隐藏已完成</button>
+          <div class="segmented" id="view-switch">
+            <button class="active" data-view="list" type="button">列表</button>
+            <button data-view="calendar" type="button">日历</button>
+          </div>
+        </div>
+
+        <div class="advanced-filters hidden" id="advanced-filters">
+          <select class="select" id="f-status"><option value="">全部状态</option><option value="todo">待完成</option><option value="in_progress">进行中</option><option value="completed">已完成</option><option value="archived">已归档</option></select>
+          <select class="select" id="f-priority"><option value="">全部优先级</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option></select>
+          <select class="select" id="f-category"><option value="">全部分类</option><option>学习</option><option>工作</option><option>生活</option><option>其他</option></select>
+          <select class="select" id="f-time"><option value="">全部时间</option><option value="today">今天</option><option value="week">本周</option><option value="overdue">已逾期</option></select>
+          <button class="btn btn-sm btn-ghost" id="clear-filters" type="button">清除筛选</button>
+        </div>
+
+        <section id="view-list">
+          <div class="card flush">
+            <table class="table">
+              <thead><tr><th style="width:42%">任务</th><th>分类</th><th>优先级</th><th>截止日期</th><th>操作</th></tr></thead>
+              <tbody id="task-rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="view-calendar" class="hidden">
+          <div class="card">
+            <div class="card-head">
+              <div class="section-title" id="cal-title"></div>
+              <div class="row">
+                <button class="btn btn-sm" id="cal-prev" type="button">上月</button>
+                <button class="btn btn-sm" id="cal-today" type="button">今天</button>
+                <button class="btn btn-sm" id="cal-next" type="button">下月</button>
+              </div>
+            </div>
+            <div class="calendar-grid" id="calendar-grid"></div>
+            <div class="day-panel" id="day-panel"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="pending-bar hidden" id="pending-bar">
+    <div class="pending-info"><span class="pending-count" id="pending-count">0</span><span>项任务状态待保存</span></div>
+    <div class="row">
+      <button class="btn btn-sm" id="pending-cancel" type="button">取消</button>
+      <button class="btn btn-sm btn-primary" id="pending-save" type="button">保存更改</button>
+    </div>
+  </div>
+
+  <script src="../assets/vendor/chart.umd.min.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/seed.js"></script>
+  <script src="../js/data.js"></script>
+  <script src="../js/analytics.js"></script>
+  <script src="../js/components/toast.js"></script>
+  <script src="../js/components/modal.js"></script>
+  <script src="../js/components/sidebar.js"></script>
+  <script src="../js/components/focus-timer.js"></script>
+  <script src="../js/components/task-form.js"></script>
+  <script src="../js/app.js"></script>
+  <script>
+
+    const { Data } = window.LifeOS.data;
+    const { today, isoDate, startOfWeek, endOfWeek, sortTasks } = window.LifeOS.analytics;
+    const { openTaskForm } = window.LifeOS.taskForm;
+    const { openModal, closeModal, confirmDialog } = window.LifeOS.modal;
+    const { openFocusTimer } = window.LifeOS.focusTimer;
+    const { toast } = window.LifeOS.toast;
+
+    const PRIORITY = { high: '高', medium: '中', low: '低' };
+    const STATUS = { todo: '待完成', in_progress: '进行中', completed: '已完成', archived: '已归档' };
+    const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+    let view = Data.settings().defaultTaskView || 'list';
+    let calCursor = new Date();
+    let selectedDate = today();
+    let sortMode = Data.settings().taskSortMode || 'smart';
+    let sortDesc = false;
+    let hideDone = Data.settings().hideDoneTasks !== false;
+    let dayHandle = null;
+    const pending = new Map();
+
+    function persistSort() {
+      const s = Data.settings();
+      s.taskSortMode = sortMode;
+      s.hideDoneTasks = hideDone;
+      Data.saveSettings(s);
+    }
+
+    function effectiveStatus(task) {
+      return pending.has(task.id) ? pending.get(task.id) : task.status;
+    }
+    function shownDone(task) { return effectiveStatus(task) === 'completed'; }
+
+    function renderTitle() {
+      const all = Data.tasks().filter((t) => t.status !== 'archived');
+      const todo = all.filter((t) => t.status === 'todo' || t.status === 'in_progress').length;
+      document.getElementById('title-count').textContent = `(${all.length})`;
+      document.getElementById('title-inline').textContent = `待完成 ${todo}`;
+    }
+
+    function filtered() {
+      const q = document.getElementById('f-search').value.trim().toLowerCase();
+      const s = document.getElementById('f-status').value;
+      const p = document.getElementById('f-priority').value;
+      const c = document.getElementById('f-category').value;
+      const time = document.getElementById('f-time').value;
+      const t = today();
+      const ws = startOfWeek(t), we = endOfWeek(t);
+      return Data.tasks().filter((task) => {
+        if (q && !task.title.toLowerCase().includes(q)) return false;
+        if (s && task.status !== s) return false;
+        if (!s && hideDone && (task.status === 'completed' || task.status === 'archived')) return false;
+        if (p && task.priority !== p) return false;
+        if (c && task.category !== c) return false;
+        if (time === 'today' && task.dueDate !== t) return false;
+        if (time === 'week' && (task.dueDate < ws || task.dueDate > we)) return false;
+        if (time === 'overdue' && !(task.dueDate < t && task.status !== 'completed')) return false;
+        return true;
+      });
+    }
+
+    function goalChip(t) {
+      const g = t.goalId ? Data.getGoal(t.goalId) : null;
+      return g ? `<span class="goal-chip">${g.title}${t.stage ? ' · ' + t.stage : ''}</span>` : '';
+    }
+
+    function statusChip(status) {
+      if (status === 'todo') return '';
+      const cls = status === 'completed' ? 'done' : status === 'archived' ? 'archived' : 'in_progress';
+      return `<span class="badge ${cls}">${STATUS[status] || status}</span>`;
+    }
+
+    function checkButton(task, attr) {
+      const done = shownDone(task);
+      return `<button class="check ${done ? 'checked' : ''} ${pending.has(task.id) ? 'pending' : ''}" ${attr}="${task.id}" type="button" aria-label="切换完成"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12l4 4L19 6"/></svg></button>`;
+    }
+
+    function renderList(list) {
+      const t = today();
+      const sorted = sortTasks(list, sortMode, sortDesc);
+      document.getElementById('task-rows').innerHTML = sorted.map((task) => {
+        const done = shownDone(task);
+        const overdue = task.dueDate < t && !done && task.status !== 'archived';
+        return `<tr class="${overdue ? 'row-overdue' : ''}">
+          <td><div class="task-name ${done ? 'done' : ''}">
+            ${checkButton(task, 'data-toggle')}
+            <div style="min-width:0"><div class="title">${task.title} ${statusChip(task.status)} ${goalChip(task)}</div><div class="tiny muted" style="margin-top:2px">${task.description || ''}</div></div>
+          </div></td>
+          <td><span class="tag gray">${task.category || '其他'}</span></td>
+          <td><span class="badge ${task.priority}">${PRIORITY[task.priority] || '低'}</span></td>
+          <td><span class="${overdue ? 'trend-down' : 'muted'}">${task.dueDate}${overdue ? ' · 逾期' : ''}</span></td>
+          <td><div class="row-actions">
+            <button class="btn btn-sm btn-ghost" data-focus="${task.id}" type="button">专注</button>
+            <button class="btn btn-sm btn-ghost" data-edit="${task.id}" type="button">编辑</button>
+            <button class="btn btn-sm btn-ghost" data-del="${task.id}" type="button" style="color:var(--danger)">删除</button>
+          </div></td>
+        </tr>`;
+      }).join('') || `<tr><td colspan="5"><div class="empty"><i data-lucide="inbox"></i><div>没有符合条件的任务</div></div></td></tr>`;
+      lucide.createIcons();
+      bindRows();
+    }
+
+    function renderCalendar() {
+      const y = calCursor.getFullYear(), m = calCursor.getMonth();
+      document.getElementById('cal-title').textContent = `${y} 年 ${m + 1} 月`;
+      const first = new Date(y, m, 1);
+      const offset = first.getDay() === 0 ? 6 : first.getDay() - 1;
+      const start = new Date(y, m, 1 - offset);
+      const tasks = Data.tasks();
+      let html = ['一','二','三','四','五','六','日'].map((d) => `<div class="cal-head">${d}</div>`).join('');
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start); d.setDate(start.getDate() + i);
+        const ds = isoDate(d);
+        const out = d.getMonth() !== m;
+        const all = tasks.filter((t) => t.dueDate === ds);
+        const dayTasks = sortTasks(all).slice(0, 3);
+        const done = all.filter((t) => t.status === 'completed').length;
+        html += `<div class="cal-cell ${out ? 'out' : ''} ${ds === selectedDate ? 'selected' : ''} ${all.length ? 'has-tasks' : ''}" data-date="${ds}">
+          <div class="cal-date"><span>${d.getDate()}</span>${ds === today() ? '<span class="today-pill">今天</span>' : ''}</div>
+          ${dayTasks.map((t) => `<div class="cal-event ${t.status === 'completed' ? 'completed' : t.priority}">${t.title}</div>`).join('')}
+          ${all.length > 3 ? `<div class="tiny muted day-more">+${all.length - 3} 项 · 查看全部</div>` : ''}
+          ${all.length && done === all.length ? '<div class="cal-done-mark">已完成</div>' : ''}
+        </div>`;
+      }
+      document.getElementById('calendar-grid').innerHTML = html;
+      document.querySelectorAll('.cal-cell').forEach((cell) => {
+        cell.addEventListener('click', () => {
+          selectedDate = cell.dataset.date;
+          renderCalendar();
+          openDayDetail(selectedDate);
+        });
+      });
+      renderDayPanel();
+    }
+
+    function renderDayPanel() {
+      const tasks = Data.tasks().filter((t) => t.dueDate === selectedDate);
+      const done = tasks.filter((t) => t.status === 'completed').length;
+      const host = document.getElementById('day-panel');
+      host.innerHTML = `<div><strong>${selectedDate} · 星期${WEEK[new Date(`${selectedDate}T12:00:00`).getDay()]}</strong> · ${tasks.length} 项任务 · 已完成 ${done} 项</div>
+        <div class="row">
+          <button class="btn btn-sm" id="day-detail" type="button">查看当天详情</button>
+          <button class="btn btn-sm btn-primary" id="add-for-day" type="button">+ 在此日期新建</button>
+        </div>`;
+      host.querySelector('#day-detail').addEventListener('click', () => openDayDetail(selectedDate));
+      host.querySelector('#add-for-day').addEventListener('click', () => openTaskForm(null, { dueDate: selectedDate }));
+    }
+
+    function dayBody(date) {
+      const tasks = sortTasks(Data.tasks().filter((t) => t.dueDate === date));
+      const done = tasks.filter((t) => t.status === 'completed').length;
+      const overdue = tasks.filter((t) => t.status !== 'completed' && t.status !== 'archived' && t.dueDate < today()).length;
+      const pct = tasks.length ? Math.round(done / tasks.length * 100) : 0;
+      const w = WEEK[new Date(`${date}T12:00:00`).getDay()];
+      return `
+        <div class="day-summary">
+          <div class="row-between"><strong>${date} · 星期${w}</strong><span class="small muted">${tasks.length} 项任务 · 已完成 ${done} 项${overdue ? ` · ${overdue} 项逾期` : ''}</span></div>
+          <div class="progress" style="margin-top:9px"><i style="width:${pct}%"></i></div>
+        </div>
+        <div class="day-detail-list">
+          ${tasks.length ? tasks.map((task) => {
+            const isDone = shownDone(task);
+            return `<div class="day-task ${isDone ? 'done' : ''}">
+              ${checkButton(task, 'data-day-toggle')}
+              <div style="flex:1;min-width:0"><div class="day-task-title">${task.title} ${statusChip(task.status)}</div><div class="tiny muted">${goalChip(task) || task.category || '其他'}</div></div>
+              <span class="badge ${task.priority}">${PRIORITY[task.priority] || '低'}</span>
+              <span class="tag gray">${task.category || '其他'}</span>
+              <div class="row" style="gap:2px">
+                <button class="btn btn-sm btn-ghost" data-day-focus="${task.id}" type="button">专注</button>
+                <button class="btn btn-sm btn-ghost" data-day-edit="${task.id}" type="button">编辑</button>
+                <button class="btn btn-sm btn-ghost" data-day-del="${task.id}" type="button" style="color:var(--danger)">删除</button>
+              </div>
+            </div>`;
+          }).join('') : '<div class="empty"><i data-lucide="calendar-days"></i><div>这一天还没有任务</div></div>'}
+        </div>
+        <button class="btn" id="day-add" type="button" style="align-self:flex-start">+ 在此日期新建任务</button>`;
+    }
+
+    function bindDayDetail() {
+      if (!dayHandle || !document.body.contains(dayHandle.el)) { dayHandle = null; return; }
+      const root = dayHandle.el;
+      lucide.createIcons();
+      root.querySelectorAll('[data-day-toggle]').forEach((b) => b.addEventListener('click', () => {
+        stageToggle(b.dataset.dayToggle);
+        refreshDayDetail();
+      }));
+      root.querySelectorAll('[data-day-edit]').forEach((b) => b.addEventListener('click', () => openTaskForm(Data.getTask(b.dataset.dayEdit))));
+      root.querySelectorAll('[data-day-focus]').forEach((b) => b.addEventListener('click', () => openFocusTimer(b.dataset.dayFocus)));
+      root.querySelectorAll('[data-day-del]').forEach((b) => b.addEventListener('click', () => {
+        const task = Data.getTask(b.dataset.dayDel);
+        confirmDialog(`确定删除「${task.title}」吗？目标进度与首页统计会同步更新。`, () => {
+          pending.delete(task.id);
+          Data.deleteTask(task.id); toast('任务已删除');
+        }, '删除任务');
+      }));
+      root.querySelector('#day-add').addEventListener('click', () => openTaskForm(null, { dueDate: selectedDate }));
+    }
+
+    function openDayDetail(date) {
+      selectedDate = date;
+      dayHandle = openModal({
+        title: `${date} 的任务`,
+        body: dayBody(date),
+        wide: true,
+        confirmText: '关闭',
+        onConfirm: () => { closeModal(dayHandle); dayHandle = null; }
+      });
+      bindDayDetail();
+    }
+
+    function refreshDayDetail() {
+      if (!dayHandle || !document.body.contains(dayHandle.el)) { dayHandle = null; return; }
+      dayHandle.update({ body: dayBody(selectedDate) });
+      bindDayDetail();
+    }
+
+    function stageToggle(id) {
+      const task = Data.getTask(id);
+      if (!task) return;
+      const target = task.status === 'completed' ? 'todo' : 'completed';
+      if (pending.get(id) === target) pending.delete(id);
+      else pending.set(id, target);
+      updatePendingBar();
+      if (view === 'list') renderList(filtered()); else renderCalendar();
+    }
+
+    function updatePendingBar() {
+      const n = pending.size;
+      document.getElementById('pending-bar').classList.toggle('hidden', n === 0);
+      document.getElementById('pending-count').textContent = n;
+    }
+
+    function savePending() {
+      if (!pending.size) return;
+      const n = pending.size;
+      Data.updateTasks(Array.from(pending, ([id, status]) => ({ id, patch: { status } })));
+      pending.clear();
+      updatePendingBar();
+      toast(`已保存 ${n} 项任务状态，统计已更新`);
+    }
+
+    function discardPending(silent = true) {
+      if (!pending.size) return;
+      const n = pending.size;
+      pending.clear();
+      updatePendingBar();
+      if (!silent) toast(`已放弃 ${n} 项未保存的更改`, 'info');
+    }
+
+    function bindRows() {
+      document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => stageToggle(b.dataset.toggle)));
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openTaskForm(Data.getTask(b.dataset.edit))));
+      document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+        const task = Data.getTask(b.dataset.del);
+        confirmDialog(`确定删除「${task.title}」吗？目标进度与首页统计会同步更新。`, () => {
+          pending.delete(task.id);
+          Data.deleteTask(task.id); toast('任务已删除'); render();
+        }, '删除任务');
+      }));
+      document.querySelectorAll('[data-focus]').forEach((b) => b.addEventListener('click', () => openFocusTimer(b.dataset.focus)));
+    }
+
+    function render() {
+      renderTitle();
+      document.getElementById('view-list').classList.toggle('hidden', view !== 'list');
+      document.getElementById('view-calendar').classList.toggle('hidden', view !== 'calendar');
+      if (view === 'list') renderList(filtered()); else renderCalendar();
+    }
+
+    function syncSortUI() {
+      document.getElementById('f-sort').value = sortMode;
+      const dir = document.getElementById('sort-dir');
+      dir.textContent = sortDesc ? '降序 ↓' : '升序 ↑';
+      dir.classList.toggle('active-toggle', sortDesc);
+      document.getElementById('hide-done').classList.toggle('active-toggle', hideDone);
+    }
+
+    ['f-search','f-status','f-priority','f-category','f-time'].forEach((id) => document.getElementById(id).addEventListener('input', () => { discardPending(); render(); }));
+    document.getElementById('clear-filters').addEventListener('click', () => {
+      ['f-status','f-priority','f-category','f-time'].forEach((id) => { document.getElementById(id).value = ''; });
+      document.getElementById('f-search').value = '';
+      discardPending(); render();
+    });
+    document.getElementById('advanced-toggle').addEventListener('click', (e) => {
+      const box = document.getElementById('advanced-filters');
+      const open = box.classList.toggle('hidden') === false;
+      e.currentTarget.classList.toggle('active-toggle', open);
+    });
+    document.getElementById('f-sort').addEventListener('change', (e) => { discardPending(); sortMode = e.target.value; persistSort(); render(); });
+    document.getElementById('sort-dir').addEventListener('click', () => { discardPending(); sortDesc = !sortDesc; syncSortUI(); render(); });
+    document.getElementById('hide-done').addEventListener('click', () => { discardPending(); hideDone = !hideDone; persistSort(); syncSortUI(); render(); });
+    document.querySelectorAll('#view-switch button').forEach((b) => b.addEventListener('click', () => {
+      discardPending();
+      view = b.dataset.view;
+      document.querySelectorAll('#view-switch button').forEach((x) => x.classList.toggle('active', x === b));
+      render();
+    }));
+    document.getElementById('new-task').addEventListener('click', () => openTaskForm());
+    document.getElementById('pending-save').addEventListener('click', savePending);
+    document.getElementById('pending-cancel').addEventListener('click', () => { discardPending(false); render(); });
+    document.getElementById('cal-prev').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() - 1); renderCalendar(); });
+    document.getElementById('cal-next').addEventListener('click', () => { calCursor.setMonth(calCursor.getMonth() + 1); renderCalendar(); });
+    document.getElementById('cal-today').addEventListener('click', () => { calCursor = new Date(); selectedDate = today(); renderCalendar(); });
+
+    document.addEventListener('lifeos:ready', () => {
+      document.querySelectorAll('#view-switch button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+      syncSortUI();
+      render();
+    });
+    window.addEventListener('lifeos:data-changed', () => { render(); refreshDayDetail(); });
+  </script>
+</body>
+</html>
